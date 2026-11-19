@@ -24,6 +24,7 @@ class Finding:
     cited: str = ""
     location: str = ""
     topic: str = ""  # presence | label | type | values: lets duplicate findings from two sources collapse
+    regulators: str = ""  # e.g. "PMDA AD0005 (Error)": how a regulator's validation rates the same problem
 
 
 @dataclass
@@ -46,6 +47,7 @@ class Result:
     nonstandard: dict[str, list[str]] = field(default_factory=dict)  # dataset -> variables not in the IG
     ct: str = ""  # CT package label when terminology was checked
     define_version: str = ""  # "2.0" / "2.1" when the input was a define.xml
+    pmda: str = ""  # PMDA rules label when findings carry PMDA severities
     schema_valid: bool | None = None
 
 

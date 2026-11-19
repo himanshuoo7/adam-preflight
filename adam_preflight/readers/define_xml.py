@@ -202,6 +202,11 @@ def read_define(path: str) -> Spec:
     return spec
 
 
+def read_sdtm_labels(path: str) -> dict[str, str]:
+    root, ns, mdv = _parse(path)
+    return {(ig.get("Name") or "").upper(): _text(ig, ns) for ig in mdv.findall("odm:ItemGroupDef", ns)}
+
+
 def read_sdtm_metadata(path: str) -> dict[str, dict[str, SourceVariable]]:
     """Variables of an SDTM define.xml, by domain, for ADaM-to-SDTM rules."""
     root, ns, mdv = _parse(path)

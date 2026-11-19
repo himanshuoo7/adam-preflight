@@ -67,6 +67,7 @@ def main(argv=None) -> int:
 
     v = sub.add_parser("validate", help="check a spec (define.xml or Excel)")
     v.add_argument("spec", help="ADaM define.xml or spec workbook (.xlsx)")
+    v.add_argument("--pmda", help="PMDA Study Data Validation Rules workbook (default: from 'adam-preflight setup')")
     v.add_argument("--rules", default=os.environ.get(ENV_RULES),
                    help=f"CDISC ADaM Conformance Rules workbook or compiled .json (or set {ENV_RULES})")
     v.add_argument("--ig", help="ADaMIG version to apply (1.0-1.3). Asked for when omitted at a terminal; "
@@ -85,6 +86,9 @@ def main(argv=None) -> int:
 
     ds = sub.add_parser("define-schemas", help="point the tool at CDISC Define-XML release packages (for schema checks)")
     ds.add_argument("folder", help="folder holding the unzipped Define-XML v2.0 / v2.1 packages")
+    su = sub.add_parser("setup", help="find your downloaded rule files (CDISC ADaM and Define-XML rules, PMDA rules, "
+                                      "Define-XML schemas) in a folder and remember them")
+    su.add_argument("folder")
 
     c = sub.add_parser("rules", help="compile the catalogue and show what can run on a spec")
     c.add_argument("catalogue")
@@ -104,6 +108,25 @@ def main(argv=None) -> int:
             print("available: " + ", ".join(ctmod.remote_versions()))
         except Exception as e:
             print(f"available: (could not reach GitHub: {e})")
+        return 0
+    if a.cmd == "setup":
+        from . import config
+        found = config.scan(a.folder)
+        if not found:
+            print(f"error: nothing recognised under {a.folder}", file=sys.stderr)
+            return 2
+        config.save(found)
+        labels = {"adam_rules": "CDISC ADaM Conformance Rules", "define_rules": "CDISC Define-XML Conformance Rules",
+                  "pmda_rules": "PMDA Study Data Validation Rules"}
+        for k, v in found.items():
+            if k == "define_schemas":
+                for ver, path in sorted(v.items()):
+                    print(f"Define-XML {ver} schema: {path}")
+            else:
+                print(f"{labels.get(k, k)}: {v}")
+        for k, lbl in labels.items():
+            if k not in found and k != "define_rules":
+                print(f"not found: {lbl}")
         return 0
     if a.cmd == "define-schemas":
         from .definechecks import find_schemas, save_schemas
@@ -125,8 +148,13 @@ def main(argv=None) -> int:
             print(f"saved {a.save}")
         return 0
 
+    from . import config
+    cfg = config.load()
+    a.rules = a.rules or cfg.get("adam_rules")
+    pmda_path = a.pmda or cfg.get("pmda_rules")
     if not a.rules:
-        print(f"note: no --rules given (or {ENV_RULES}); running built-in checks only", file=sys.stderr)
+        print(f"note: no CDISC ADaM rules (--rules, {ENV_RULES} or 'adam-preflight setup'); "
+              "running the other checks only", file=sys.stderr)
     spec = read_spec(a.spec, a.template)
     if a.sdtm_define:
         spec.sdtm = read_sdtm_metadata(a.sdtm_define)
@@ -148,7 +176,9 @@ def main(argv=None) -> int:
             print(f"error: {e}", file=sys.stderr)
             return 2
     try:
-        result = validate(spec, rules, ig, catalogue_label(a.rules), ct)
+        from .regulators import Pmda
+        pmda = Pmda(pmda_path) if pmda_path else None
+        result = validate(spec, rules, ig, catalogue_label(a.rules), ct, pmda)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

@@ -39,6 +39,7 @@ class Rule:
     kind: str = ""
     params: dict = field(default_factory=dict)
     note: str = ""  # how an ambiguous sentence was read
+    legacy: str = ""  # rule id before CDISC renumbered it (v4.0 and earlier); P21/PMDA ids follow it
 
     @property
     def ref(self) -> str:
@@ -312,6 +313,9 @@ def compile_row(row: dict) -> Rule:
         cited=f"{row.get('Implementation Guide (Cited document)') or ''} §{row.get('Cited Section') or ''}".strip(),
         variable=var,
     )
+    m = re.search(r"Legacy rule ID (\d+)", str(row.get("Release Notes") or ""))
+    if m:
+        rule.legacy = m.group(1)
     for t in TEMPLATES:
         out = t(text, cond, var)
         if out:

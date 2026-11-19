@@ -23,10 +23,6 @@ XLINK = "http://www.w3.org/1999/xlink"
 ARM = "http://www.cdisc.org/ns/arm/v1.0"
 
 
-def _config_path() -> Path:
-    return Path(os.environ.get("ADAM_PREFLIGHT_HOME", Path.home() / ".adam-preflight")) / "config.json"
-
-
 def find_schemas(folder: str) -> dict[str, str]:
     """Locate the Define-XML entry schemas in CDISC release packages under a folder:
     define2-0-0.xsd, define2-1-0.xsd and the ARM-aware arm1-0-0.xsd for each version."""
@@ -47,16 +43,13 @@ def find_schemas(folder: str) -> dict[str, str]:
 
 
 def save_schemas(found: dict[str, str]) -> None:
-    path = _config_path()
-    cfg = json.loads(path.read_text()) if path.exists() else {}
-    cfg["define_schemas"] = found
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(cfg, indent=1))
+    from . import config
+    config.save({"define_schemas": found})
 
 
 def saved_schemas() -> dict[str, str]:
-    path = _config_path()
-    return json.loads(path.read_text()).get("define_schemas", {}) if path.exists() else {}
+    from . import config
+    return config.load().get("define_schemas", {})
 
 
 def _f(rule, sev, msg, line=None, ds="", var="", source=SOURCE):
@@ -127,6 +120,102 @@ SCHEMA_RULES = 135
 SDTM_ONLY = {"55", "67", "95", "96", "105", "239", "251"}
 NEEDS_DATA = {"76"}
 VIA_CT = {"179", "192"}  # CodedValue must match CDISC CT: the CT01-CT04 checks
+
+
+# PMDA Define-XML rules with no CDISC Define-XML counterpart (severities as PMDA rates them, v6.0).
+PMDA_SOURCE = "PMDA Define-XML Rules"
+_PMDA_SEV = {"DD0067": "Warning", "DD0078": "Warning", "DD0079": "Warning", "DD0080": "Warning", "DD0081": "Warning",
+             "DD0082": "Warning", "OD0030": "Error", "OD0031": "Error", "OD0032": "Error", "DD0012": "Error",
+             "DD0013": "Error", "DD0014": "Error", "DD0083": "Error", "OD0041": "Error", "OD0042": "Warning",
+             "DD0041": "Error", "OD0079": "Error", "OD0081": "Warning", "OD0082": "Warning", "DD0105": "Warning",
+             "DD0109": "Warning", "DD0051": "Error", "DD0085": "Error"}
+
+
+def _p(rule, msg, line=None, ds="", var=""):
+    f = _f(rule, _PMDA_SEV[rule], msg, line, ds, var, source=PMDA_SOURCE)
+    f.cited = PMDA_SOURCE
+    return f
+
+
+def _pmda_rules(doc, mdv, ns, oids, out) -> None:
+    def dupes(tag_path, rule, what):
+        seen = {}
+        for e in mdv.findall(tag_path, ns):
+            k = e.get("OID") or e.get("ID")
+            if k in seen:
+                out.append(_p(rule, f"duplicate {what} {k}", e.sourceline))
+            seen[k] = e
+    for path, rule, what in (("o:ItemGroupDef", "OD0030", "ItemGroupDef OID"), ("o:ItemDef", "OD0031", "ItemDef OID"),
+                             ("o:CodeList", "OD0032", "CodeList OID"), ("o:MethodDef", "DD0013", "MethodDef OID"),
+                             ("def:ValueListDef", "DD0014", "ValueListDef OID"), ("def:CommentDef", "DD0083", "CommentDef OID"),
+                             (".//def:leaf", "DD0012", "document ID")):
+        dupes(path, rule, what)
+
+    used = {k: set() for k in ("ItemDef", "MethodDef", "CommentDef", "ValueListDef", "CodeList", "leaf")}
+    for el in mdv.iter():
+        for attr, kind in (("ItemOID", "ItemDef"), ("MethodOID", "MethodDef"), (f"{{{ns['def']}}}CommentOID", "CommentDef"),
+                           ("ValueListOID", "ValueListDef"), ("CodeListOID", "CodeList"), ("leafID", "leaf"),
+                           (f"{{{ns['def']}}}ItemOID", "ItemDef"), (f"{{{ns['def']}}}ArchiveLocationID", "leaf")):
+            v = el.get(attr)
+            if v:
+                used[kind].add(v)
+    for kind, rule, what in (("ItemDef", "DD0067", "variable"), ("leaf", "DD0078", "document"), ("CommentDef", "DD0079", "comment"),
+                             ("MethodDef", "DD0080", "method"), ("ValueListDef", "DD0081", "value-level list"),
+                             ("CodeList", "DD0082", "codelist")):
+        for oid, el in oids[kind].items():
+            if oid and oid not in used[kind]:
+                out.append(_p(rule, f"{what} {oid} is defined but never referenced", el.sourceline))
+
+    sas = {}
+    usubjid_origin = {}
+    for ig in oids["ItemGroupDef"].values():
+        name = ig.get("Name", "")
+        n = ig.get("SASDatasetName") or name
+        if n in sas:
+            out.append(_p("DD0051", f"SASDatasetName {n} is used by {sas[n]} and {name}", ig.sourceline, name))
+        sas[n] = name
+        items, orders, keys = set(), set(), set()
+        for ir in ig.findall("o:ItemRef", ns):
+            oid = ir.get("ItemOID")
+            if oid in items:
+                out.append(_p("OD0041", f"{name}: {oid} is referenced twice", ir.sourceline, name))
+            items.add(oid)
+            if ir.get("OrderNumber"):
+                if ir.get("OrderNumber") in orders:
+                    out.append(_p("OD0042", f"{name}: OrderNumber {ir.get('OrderNumber')} is used twice", ir.sourceline, name))
+                orders.add(ir.get("OrderNumber"))
+            if ir.get("KeySequence"):
+                if ir.get("KeySequence") in keys:
+                    out.append(_p("DD0041", f"{name}: KeySequence {ir.get('KeySequence')} is used twice", ir.sourceline, name))
+                keys.add(ir.get("KeySequence"))
+            it = oids["ItemDef"].get(oid)
+            if it is None:
+                continue
+            org = it.find("def:Origin", ns)
+            otype = org.get("Type") if org is not None else ""
+            vname = it.get("Name", "")
+            if re.fullmatch(r"[A-Z]*DY", vname) and vname not in ("DY",) and otype and otype not in ("Derived", "Predecessor"):
+                out.append(_p("DD0105", f"{name}.{vname}: study day origin is {otype}, expected Derived", it.sourceline, name, vname))
+            if vname == "USUBJID" and otype:
+                usubjid_origin.setdefault(otype, []).append(name)
+    if len(usubjid_origin) > 1:
+        out.append(_p("DD0109", "USUBJID has different origins across datasets: " +
+                      "; ".join(f"{k} in {', '.join(v)}" for k, v in usubjid_origin.items())))
+
+    for cl in oids["CodeList"].values():
+        items = cl.findall("o:CodeListItem", ns) + cl.findall("o:EnumeratedItem", ns)
+        if not items and cl.find("o:ExternalCodeList", ns) is None:
+            out.append(_p("OD0081", f"CodeList {cl.get('OID')} has no terms", cl.sourceline))
+        vals = [i.get("CodedValue") for i in items]
+        for v in sorted({v for v in vals if vals.count(v) > 1}):
+            out.append(_p("OD0079", f"CodeList {cl.get('OID')}: term {v!r} appears more than once", cl.sourceline))
+        cli = cl.findall("o:CodeListItem", ns)
+        if cli and any(i.find("o:Decode", ns) is None for i in cli):
+            out.append(_p("OD0082", f"CodeList {cl.get('OID')}: some terms have no decoded value", cl.sourceline))
+
+    pi = [x for x in doc.getroot().itersiblings(preceding=True) if getattr(x, "target", "") == "xml-stylesheet"]
+    if not pi:
+        out.append(_p("DD0085", "no xml-stylesheet processing instruction: reviewers open define.xml in a browser through it"))
 
 
 def implemented_rules() -> set[str]:
@@ -404,6 +493,8 @@ def _spec_rules(doc, ns, version, result: Result, ct, base: Path) -> None:
                 if _attr(i, ns, "def:ExtendedValue") != "Yes" and i.find("o:Alias[@Context='nci:ExtCodeID']", ns) is None:
                     out.append(_f(rule, "Error", f"CodeList {cl.get('OID')}: term {i.get('CodedValue')!r} has no NCI Alias and is not marked ExtendedValue",
                                   i.sourceline, var=n))
+
+    _pmda_rules(doc, mdv, ns, oids, out)
 
     # --- methods, standards, leaves
     for m in oids["MethodDef"].values():

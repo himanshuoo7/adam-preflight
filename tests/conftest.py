@@ -55,3 +55,9 @@ def var(ds, name, label, typ="text", length=8, **kw):
 
 def yn(cid="NY", terms=("N", "Y")):
     return [{"ID": cid, "Name": cid, "Data Type": "text", "Term": t} for t in terms]
+
+
+@pytest.fixture(autouse=True)
+def isolated_home(tmp_path_factory, monkeypatch):
+    """Tests never read the developer's ~/.adam-preflight (setup paths, CT cache)."""
+    monkeypatch.setenv("ADAM_PREFLIGHT_HOME", str(tmp_path_factory.mktemp("home")))

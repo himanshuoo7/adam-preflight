@@ -35,7 +35,7 @@ def available_versions(rules: list[Rule] | None) -> list[str]:
     return sorted({r.ig for r in rules if r.ig}) if rules else list(IG_VERSIONS)
 
 
-def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "", ct=None) -> Result:
+def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "", ct=None, pmda=None) -> Result:
     """Rules differ by ADaMIG version, so the version is always the user's choice:
     nothing is defaulted. A spec that declares another version is reported."""
     chosen = norm_ig_version(ig)
@@ -66,7 +66,12 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
         from .definechecks import run_define_checks
         run_define_checks(spec.source, result, ct)
     run_builtin(spec, result)
+    from .regulators import annotate, run_fda_checks
+    run_fda_checks(spec, result)
     result.findings = _drop_duplicates(_one_unverifiable_per_variable(result.findings))
+    if pmda is not None:
+        result.pmda = pmda.label
+        annotate(result, pmda, {r.id: r.legacy for r in rules or [] if r.legacy})
     result.findings.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.dataset, f.variable, f.rule))
     return result
 

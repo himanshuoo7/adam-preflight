@@ -113,6 +113,7 @@ class Spec:
     methods: dict[str, str] = field(default_factory=dict)  # method id -> description
     ct_versions: dict[str, str] = field(default_factory=dict)  # publishing set (SDTM, ADaM...) -> date declared
     sdtm: dict[str, dict[str, SourceVariable]] | None = None  # domain -> name -> var
+    sdtm_labels: dict[str, str] = field(default_factory=dict)  # SDTM domain -> dataset label
     warnings: list[str] = field(default_factory=list)  # reader problems worth reporting
 
     def all_variables(self):

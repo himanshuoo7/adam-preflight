@@ -45,6 +45,14 @@ def _define_line(result: Result) -> str:
             f"rules checked; {len(VIA_CT)} via the CT checks; {len(SDTM_ONLY)} SDTM/SEND-only; {len(NEEDS_DATA)} need dataset values")
 
 
+def _regulator_line(result: Result) -> str:
+    reject = sum(1 for f in result.findings if "(Reject)" in f.regulators)
+    fda = sum(1 for f in result.findings if f.rule.startswith("FDA-TRC"))
+    pm = (f"{result.pmda}: {reject} finding(s) PMDA rejects a submission for" if result.pmda
+          else "PMDA rules not loaded ('adam-preflight setup')")
+    return pm + f"; FDA: {fda} technical-rejection finding(s), plus FDA conformance-guide expectations (FDA-TCG)"
+
+
 def counts(result: Result) -> dict:
     sev = Counter(f.severity for f in result.findings)
     cov = Counter(c.outcome for c in result.coverage)
@@ -64,6 +72,7 @@ def write_xlsx(result: Result, path: str) -> None:
         ("Conformance rules", result.catalogue or "not loaded (built-in checks only)"),
         ("Controlled Terminology", result.ct or "not checked"),
         ("Define-XML", _define_line(result)),
+        ("Regulators", _regulator_line(result)),
         ("SDTM metadata", "provided" if spec.sdtm is not None else "not provided (SDTM-dependent rules skipped)"),
         ("Run at", datetime.now().strftime("%Y-%m-%d %H:%M")),
         ("Tool", f"ADaM Preflight {__version__}"),
@@ -93,10 +102,10 @@ def write_xlsx(result: Result, path: str) -> None:
                    per[(ds.name, "Error")], per[(ds.name, "Warning")], per[(ds.name, "Notice")]))
 
     fs = wb.create_sheet("Findings")
-    _sheet(fs, ["Severity", "Rule", "Dataset", "Variable", "Finding", "Rule text", "Cited", "Source", "Location"],
-           [(f.severity, f.rule, f.dataset, f.variable, f.message, f.rule_text, f.cited, f.source, f.location)
+    _sheet(fs, ["Severity", "Rule", "Regulators", "Dataset", "Variable", "Finding", "Rule text", "Cited", "Source", "Location"],
+           [(f.severity, f.rule, f.regulators, f.dataset, f.variable, f.message, f.rule_text, f.cited, f.source, f.location)
             for f in result.findings],
-           [10, 11, 10, 12, 60, 50, 22, 26, 22])
+           [10, 11, 20, 10, 12, 60, 50, 22, 26, 22])
     for row in fs.iter_rows(min_row=2):
         fill = _SEV_FILL.get(row[0].value)
         if fill:
@@ -149,7 +158,8 @@ def console(result: Result, limit: int = 25) -> str:
                      f"{c['rules'].get('data', 0)} need data, {c['rules'].get('unsupported', 0)} not compiled")
     for f in result.findings[:limit]:
         where = ".".join(x for x in (f.dataset, f.variable) if x)
-        lines.append(f"  {f.severity:<7} {f.rule:<9} {where:<18} {f.message}")
+        reg = f" [{f.regulators}]" if f.regulators and f.regulators != "FDA" else ""
+        lines.append(f"  {f.severity:<7} {f.rule:<9} {where:<18} {f.message}{reg}")
     if len(result.findings) > limit:
         lines.append(f"  ... {len(result.findings) - limit} more in the report")
     return "\n".join(lines)
