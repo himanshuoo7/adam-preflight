@@ -21,3 +21,6 @@ include = ["adam_preflight*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["tests"]
+
+[tool.setuptools.package-data]
+adam_preflight = ["data/*.json"]

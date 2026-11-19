@@ -91,6 +91,15 @@ def write_xlsx(result: Result, path: str) -> None:
         if fill:
             row[0].fill = PatternFill("solid", fgColor=fill)
 
+    ns = wb.create_sheet("Non-standard Variables")
+    _sheet(ns, ["Dataset", "Variable", "Label", "Type", "Origin", "What to check"],
+           [(d, n, spec.datasets[d].variables[n].label, spec.datasets[d].variables[n].data_type,
+             spec.datasets[d].variables[n].origin,
+             "Not defined by the ADaM standard for this class: confirm no standard variable fits, and that the "
+             "name follows ADaMIG naming conventions (suffixes FL/FN, DT/TM/DTM, GRy, N for numeric versions)")
+            for d, names in result.nonstandard.items() for n in names],
+           [10, 12, 40, 9, 12, 70])
+
     cs = wb.create_sheet("Rule Coverage")
     _sheet(cs, ["Rule", "IG", "Class", "Subclass", "Failure criterion", "Condition", "Outcome", "Why",
                 "Datasets checked", "Findings", "Variables without listed values", "Interpretation"],

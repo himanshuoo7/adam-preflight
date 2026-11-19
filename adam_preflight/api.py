@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from .builtin import run_builtin
+from .igchecks import run_ig_checks
 from .catalogue import CATALOGUE_NAME, Rule, load_catalogue
 from .engine import SEVERITY_ORDER, Finding, Result, run_catalogue
 from .ig import IG_VERSIONS, norm_ig_version
@@ -50,8 +51,9 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
                     "the declared version is what reviewers validate against, so the two must agree"))
     if rules:
         run_catalogue(spec, rules, chosen, catalogue_label or CATALOGUE_NAME, result)
+    run_ig_checks(spec, result)
     run_builtin(spec, result)
-    result.findings = _one_unverifiable_per_variable(result.findings)
+    result.findings = _drop_duplicates(_one_unverifiable_per_variable(result.findings))
     result.findings.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.dataset, f.variable, f.rule))
     return result
 
@@ -77,6 +79,14 @@ def _one_unverifiable_per_variable(findings):
 
 def catalogue_label(catalogue_path: str | None) -> str:
     return f"{CATALOGUE_NAME} {catalogue_version(catalogue_path)}".strip() if catalogue_path else ""
+
+
+def _drop_duplicates(findings):
+    """When a CDISC rule and an IG-metadata check report the same thing about the same
+    variable (both say ABLFL may not be N), keep the CDISC rule: it has an official ID."""
+    official = {(f.dataset, f.variable, f.topic) for f in findings if f.topic and f.rule.startswith("ADCR")}
+    return [f for f in findings
+            if not (f.topic and not f.rule.startswith("ADCR") and (f.dataset, f.variable, f.topic) in official)]
 
 
 def run(spec_path: str, catalogue_path: str | None, ig: str,

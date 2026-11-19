@@ -23,6 +23,7 @@ class Finding:
     rule_text: str = ""
     cited: str = ""
     location: str = ""
+    topic: str = ""  # presence | label | type | values: lets duplicate findings from two sources collapse
 
 
 @dataclass
@@ -42,6 +43,7 @@ class Result:
     findings: list[Finding] = field(default_factory=list)
     coverage: list[Coverage] = field(default_factory=list)
     catalogue: str = ""
+    nonstandard: dict[str, list[str]] = field(default_factory=dict)  # dataset -> variables not in the IG
 
 
 class Skip(Exception):
@@ -323,6 +325,26 @@ def k_same_as_sdtm(rule, spec, ds):
             yield ds.name, n, f"type {v.data_type} differs from SDTM {src.domain}.{n} ({src.data_type})", v.row
 
 
+def k_same_as_ig(rule, spec, ds, cov):
+    from .standards import lookup, standard_variables  # late import: standards imports model only
+    std = standard_variables(rule.ig, ds)
+    if not std:
+        return
+    if rule.params.get("within") and ds.name != rule.params["within"]:
+        return
+    attr = rule.params["attr"]
+    for n, v in ds.variables.items():
+        hit = lookup(std, n)
+        if hit is None:
+            continue
+        ig_name, meta, _ = hit
+        if attr == "label" and not has_placeholder(ig_name) and v.label and " ".join(v.label.split()) != meta["label"]:
+            yield ds.name, n, f'label "{v.label}" is not the standard label "{meta["label"]}"', v.row
+        if attr == "type" and v.data_type and meta.get("type") in ("Char", "Num") \
+                and ("Num" if v.is_numeric else "Char") != meta["type"]:
+            yield ds.name, n, f"{n} is {v.data_type}; the IG defines it as {meta['type']}", v.row
+
+
 def k_srcdom(rule, spec, ds, cov):
     if spec.sdtm is None:
         raise Skip("needs SDTM metadata (--sdtm-define)")
@@ -385,7 +407,9 @@ KINDS = {
 KINDS_WITH_COVERAGE = {
     "allowed_values": k_allowed_values, "forbidden_value": k_forbidden_value,
     "value_length": k_value_check, "value_pattern": k_value_check, "srcdom": k_srcdom,
+    "same_as_ig": k_same_as_ig,
 }
+TOPICS = {"present": "presence", "allowed_values": "values", "forbidden_value": "values", "numeric": "type"}
 DATASET_KINDS = {"dataset_exists", "dataset_label", "dataset_name_for_label", "dataset_prefix"}
 
 
@@ -399,9 +423,6 @@ def run_catalogue(spec: Spec, rules: list[Rule], ig: str, source: str, result: R
         if rule.status == "unsupported" or (rule.kind not in KINDS and rule.kind not in KINDS_WITH_COVERAGE
                                             and rule.kind not in DATASET_KINDS):
             cov.outcome, cov.reason = "unsupported", "phrasing not yet compiled"
-            continue
-        if rule.status == "spec+ig":
-            cov.outcome, cov.reason = "skipped", "needs ADaMIG variable metadata (not yet supported)"
             continue
         hits = []
         try:
@@ -429,7 +450,8 @@ def run_catalogue(spec: Spec, rules: list[Rule], ig: str, source: str, result: R
                 continue
             seen.add((dsn, var, msg))
             cov.findings += 1
+            topic = rule.params.get("attr") if rule.kind == "same_as_ig" else TOPICS.get(rule.kind, "")
             result.findings.append(Finding(
                 rule=rule.ref, source=source, severity=severity, dataset=dsn, variable=var, message=msg,
                 rule_text=rule.text + (f" (when: {rule.condition})" if rule.condition else ""),
-                cited=rule.cited, location=loc))
+                cited=rule.cited, location=loc, topic=topic))

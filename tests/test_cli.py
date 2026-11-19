@@ -16,7 +16,7 @@ def test_builtin_only_report(tmp_path, monkeypatch):
     code = main(["validate", PILOT, "--ig", "1.1", "-o", str(out), "--fail-on", "never"])
     assert code == 0
     wb = openpyxl.load_workbook(out)
-    assert wb.sheetnames == ["Summary", "Findings", "Rule Coverage"]
+    assert wb.sheetnames == ["Summary", "Findings", "Non-standard Variables", "Rule Coverage"]
 
 
 def test_pilot_with_catalogue(tmp_path, needs_catalogue):
