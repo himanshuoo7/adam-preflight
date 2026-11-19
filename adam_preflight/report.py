@@ -36,6 +36,15 @@ def _sheet(ws, headers, rows, widths):
             c.alignment = Alignment(wrap_text=True, vertical="top")
 
 
+def _define_line(result: Result) -> str:
+    if not result.define_version:
+        return "not a define.xml input"
+    from .definechecks import NEEDS_DATA, SCHEMA_RULES, SDTM_ONLY, VIA_CT, implemented_rules
+    schema = {True: "passed", False: "failed"}.get(result.schema_valid, "not run (schemas not set up)")
+    return (f"v{result.define_version}: XSD schema ({SCHEMA_RULES} rules) {schema}; {len(implemented_rules())} specification "
+            f"rules checked; {len(VIA_CT)} via the CT checks; {len(SDTM_ONLY)} SDTM/SEND-only; {len(NEEDS_DATA)} need dataset values")
+
+
 def counts(result: Result) -> dict:
     sev = Counter(f.severity for f in result.findings)
     cov = Counter(c.outcome for c in result.coverage)
@@ -54,6 +63,7 @@ def write_xlsx(result: Result, path: str) -> None:
         ("ADaMIG version the spec declares", spec.ig_version or "not declared"),
         ("Conformance rules", result.catalogue or "not loaded (built-in checks only)"),
         ("Controlled Terminology", result.ct or "not checked"),
+        ("Define-XML", _define_line(result)),
         ("SDTM metadata", "provided" if spec.sdtm is not None else "not provided (SDTM-dependent rules skipped)"),
         ("Run at", datetime.now().strftime("%Y-%m-%d %H:%M")),
         ("Tool", f"ADaM Preflight {__version__}"),

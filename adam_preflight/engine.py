@@ -45,6 +45,8 @@ class Result:
     catalogue: str = ""
     nonstandard: dict[str, list[str]] = field(default_factory=dict)  # dataset -> variables not in the IG
     ct: str = ""  # CT package label when terminology was checked
+    define_version: str = ""  # "2.0" / "2.1" when the input was a define.xml
+    schema_valid: bool | None = None
 
 
 class Skip(Exception):

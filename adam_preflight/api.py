@@ -62,6 +62,9 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
             message="Controlled Terminology was not checked: choose a CDISC CT version (--ct, after "
                     "'adam-preflight ct fetch <date>')"
                     + (f"; the spec declares {', '.join(f'{k} {v}' for k, v in spec.ct_versions.items())}" if spec.ct_versions else "")))
+    if spec.source.lower().endswith(".xml"):
+        from .definechecks import run_define_checks
+        run_define_checks(spec.source, result, ct)
     run_builtin(spec, result)
     result.findings = _drop_duplicates(_one_unverifiable_per_variable(result.findings))
     result.findings.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.dataset, f.variable, f.rule))
@@ -92,11 +95,13 @@ def catalogue_label(catalogue_path: str | None) -> str:
 
 
 def _drop_duplicates(findings):
-    """When a CDISC rule and an IG-metadata check report the same thing about the same
-    variable (both say ABLFL may not be N), keep the CDISC rule: it has an official ID."""
-    official = {(f.dataset, f.variable, f.topic) for f in findings if f.topic and f.rule.startswith("ADCR")}
+    """When an official rule (catalogue ADCR, Define-XML DEF) and a built-in or IG-metadata
+    check report the same thing about the same variable, keep the official one."""
+    def is_official(f):
+        return f.rule.startswith(("ADCR", "DEF-"))
+    official = {(f.dataset, f.variable, f.topic) for f in findings if f.topic and is_official(f)}
     return [f for f in findings
-            if not (f.topic and not f.rule.startswith("ADCR") and (f.dataset, f.variable, f.topic) in official)]
+            if not (f.topic and not is_official(f) and (f.dataset, f.variable, f.topic) in official)]
 
 
 def run(spec_path: str, catalogue_path: str | None, ig: str,

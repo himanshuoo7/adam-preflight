@@ -83,6 +83,9 @@ def main(argv=None) -> int:
     t.add_argument("action", choices=["list", "fetch"])
     t.add_argument("date", nargs="?", help="release date for fetch, e.g. 2025-03-28")
 
+    ds = sub.add_parser("define-schemas", help="point the tool at CDISC Define-XML release packages (for schema checks)")
+    ds.add_argument("folder", help="folder holding the unzipped Define-XML v2.0 / v2.1 packages")
+
     c = sub.add_parser("rules", help="compile the catalogue and show what can run on a spec")
     c.add_argument("catalogue")
     c.add_argument("--save", help="write the compiled rules as JSON (faster to load)")
@@ -101,6 +104,16 @@ def main(argv=None) -> int:
             print("available: " + ", ".join(ctmod.remote_versions()))
         except Exception as e:
             print(f"available: (could not reach GitHub: {e})")
+        return 0
+    if a.cmd == "define-schemas":
+        from .definechecks import find_schemas, save_schemas
+        found = find_schemas(a.folder)
+        if not found:
+            print(f"error: no define2-0-0.xsd, define2-1-0.xsd or arm1-0-0.xsd under {a.folder}", file=sys.stderr)
+            return 2
+        save_schemas(found)
+        for k, v in sorted(found.items()):
+            print(f"Define-XML {k}: {v}")
         return 0
     if a.cmd == "rules":
         rules = load_catalogue(a.catalogue)

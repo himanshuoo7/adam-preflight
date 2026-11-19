@@ -31,9 +31,10 @@ def _maps() -> dict:
     return json.loads(resources.files("adam_preflight").joinpath("data/codelist_maps.json").read_text())
 
 
-def bound_codelists(ig: str, name: str) -> list[str]:
-    """CDISC codelist codes the standards bind to a variable name."""
-    for key in _IG_MAPS.get(ig, []) + [_SDTM_MAP]:
+def bound_codelists(ig: str, name: str, include_sdtm: bool = True) -> list[str]:
+    """CDISC codelist codes the standards bind to a variable name. With include_sdtm,
+    SDTM variables copied into ADaM (AESEV) also get their SDTMIG binding."""
+    for key in _IG_MAPS.get(ig, []) + ([_SDTM_MAP] if include_sdtm else []):
         m = _maps().get(key, {})
         if name in m:
             return m[name]

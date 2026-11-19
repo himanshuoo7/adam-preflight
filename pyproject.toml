@@ -7,7 +7,7 @@ name = "adam-preflight"
 version = "0.1.0"
 description = "Validate ADaM specifications against the CDISC ADaM Conformance Rules before any dataset exists"
 requires-python = ">=3.11"
-dependencies = ["openpyxl>=3.1"]
+dependencies = ["openpyxl>=3.1", "lxml>=5"]
 
 [project.optional-dependencies]
 test = ["pytest>=8"]

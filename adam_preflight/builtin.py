@@ -78,7 +78,9 @@ def integrity(spec: Spec):
                     and re.fullmatch(r"[A-Za-z][\w.\-]*", v.method) and v.method not in spec.methods:
                 yield _f("SPC-I06", "Warning", ds.name, n, f'method "{v.method}" looks like a method reference that is not defined', v.row)
             if origin == "derived" and not v.method and n not in has_vlm:
-                yield _f("SPC-I07", "Error", ds.name, n, "origin is Derived but no derivation method is given", v.row)
+                f = _f("SPC-I07", "Error", ds.name, n, "origin is Derived but no derivation method is given", v.row)
+                f.topic = "method"
+                yield f
             if origin == "predecessor" and not v.predecessor:
                 yield _f("SPC-I08", "Error", ds.name, n, "origin is Predecessor but no predecessor is given", v.row)
             if v.predecessor:
