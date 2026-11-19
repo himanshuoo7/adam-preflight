@@ -60,3 +60,8 @@ def test_catalogue_rule_wins_over_ig_duplicate(tmp_path):
     res = validate(spec(tmp_path), rules, "1.3")
     studyid = [f.rule for f in res.findings if f.dataset == "ADSL" and f.variable == "STUDYID"]
     assert studyid == ["ADCR-88"]  # SPC-G03 dropped: same variable, same topic, official rule kept
+
+
+def test_aval_or_avalc_is_enough_in_adamig_10(tmp_path):
+    res = validate(spec(tmp_path), None, "1.0")
+    assert not [f for f in res.findings if f.rule == "SPC-G03" and f.variable in ("AVAL", "AVALC")]

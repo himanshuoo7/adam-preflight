@@ -82,6 +82,8 @@ def run_ig_checks(spec: Spec, result: Result) -> None:
                 continue  # indexed Req variables (TRTxxP) are handled by the catalogue's rules
             if ds.adam_class == "OCCDS" and re.match(r"^(AE|CM|MH|CE|DV|PR|EX|DS|HO|SU)[A-Z]", ig_name) and ig_name[:2] != domain:
                 continue  # CMTRT is required in a medication dataset, not in ADAE
+            if ig_name in ("AVAL", "AVALC") and {"AVAL", "AVALC"} & present:
+                continue  # ADaMIG 1.0 marks both Req, but one of them is what the IG requires (CDISC rule 198)
             if ig_name not in present:
                 result.findings.append(_f("SPC-G03", "Error", ds.name, ig_name,
                                           f"{ig_name} is required in {meta['structure']} but missing",

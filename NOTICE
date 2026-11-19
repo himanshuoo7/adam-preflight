@@ -1,0 +1,14 @@
+ADaM Preflight includes third-party material under these licenses:
+
+- adam_preflight/data/adam_standards.json and codelist_maps.json: CDISC Library
+  metadata for the ADaM and SDTM standards, extracted from the cache distributed with
+  the CDISC Open Rules Engine (https://github.com/cdisc-org/cdisc-rules-engine),
+  MIT License. The CDISC standards are (c) CDISC.
+- tests/fixtures/external/*: example define.xml and spec files from pharmaverse
+  metacore (https://github.com/atorus-research/metacore), MIT License,
+  Copyright (c) 2021 GSK/Atorus JPT; see tests/fixtures/external/METACORE_LICENSE.md.
+
+Not included, and supplied by each user: the CDISC ADaM Conformance Rules and
+Define-XML Conformance Rules workbooks, the Define-XML release packages (CDISC,
+for registered users), the PMDA Study Data Validation Rules (pmda.go.jp), and CDISC
+Controlled Terminology packages (downloaded on demand).
