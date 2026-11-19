@@ -22,6 +22,11 @@ _TOKENS = [
 def compile_pattern(pat: str) -> re.Pattern:
     out, i, used = [], 0, set()
     while i < len(pat):
+        if pat.startswith("--", i):  # SDTM-style domain prefix: --TERM is AETERM, CMTERM ...
+            out.append(r"(?P<dd>[A-Z]{2})" if "dd" not in used else r"(?P=dd)")
+            used.add("dd")
+            i += 2
+            continue
         if pat[i] == "*":
             out.append(r"(?P<star>[A-Z0-9_]*?)" if "star" not in used else r"[A-Z0-9_]*?")
             used.add("star")
@@ -41,7 +46,7 @@ def compile_pattern(pat: str) -> re.Pattern:
 
 
 def has_placeholder(pat: str) -> bool:
-    return "*" in pat or bool(re.search(r"[a-z]", pat))
+    return "*" in pat or "--" in pat or bool(re.search(r"[a-z]", pat))
 
 
 def matches(pat: str, names) -> list[tuple[str, dict]]:
@@ -58,6 +63,8 @@ def matches(pat: str, names) -> list[tuple[str, dict]]:
 def instantiate(pat: str, caps: dict) -> str:
     """Fill placeholders captured from another name: TRTxxP + {xx: '01'} -> TRT01P."""
     s = pat
+    if "dd" in caps:
+        s = s.replace("--", caps["dd"], 1)
     for tok in ("xx", "zz"):  # TRT{xx-1}P: the index before the captured one
         if tok in caps:
             s = s.replace("{%s-1}" % tok, str(int(caps[tok]) - 1).zfill(2))

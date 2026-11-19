@@ -8,7 +8,9 @@ from __future__ import annotations
 
 from .engine import Finding, Result
 from .model import Dataset, Spec
-from .patterns import has_placeholder
+import re
+
+from .patterns import has_placeholder, matches
 from .standards import lookup, standard_variables
 
 SOURCE = "ADaM standard metadata"
@@ -66,12 +68,23 @@ def run_ig_checks(spec: Spec, result: Result) -> None:
                             f"codelist {v.codelist or '(value level)'} allows {', '.join(extra)}; the IG lists only "
                             f"{', '.join(vals)}" + ("" if meta.get('core') == "Req" else " (or null)"), v.row, cited, "values"))
         present = set(ds.variables)
+        domain = ds.name[2:4] if ds.name.startswith("AD") else ""
         for ig_name, meta in std.items():
-            if meta.get("core") != "Req" or has_placeholder(ig_name):
+            if meta.get("core") != "Req":
+                continue
+            if ig_name.startswith("--"):  # --TERM / --SEQ: required with the dataset's own domain prefix
+                if not any(True for _ in matches(ig_name, present)):
+                    result.findings.append(_f("SPC-G03", "Error", ds.name, ig_name,
+                                              f"{ig_name} (with the domain prefix, e.g. {(domain or 'AE') + ig_name[2:]}) is required in "
+                                              f"{meta['structure']} but missing", ds.row, f"{meta['doc']} {meta['structure']}.{ig_name}", "presence"))
+                continue
+            if has_placeholder(ig_name):
                 continue  # indexed Req variables (TRTxxP) are handled by the catalogue's rules
+            if ds.adam_class == "OCCDS" and re.match(r"^(AE|CM|MH|CE|DV|PR|EX|DS|HO|SU)[A-Z]", ig_name) and ig_name[:2] != domain:
+                continue  # CMTRT is required in a medication dataset, not in ADAE
             if ig_name not in present:
                 result.findings.append(_f("SPC-G03", "Error", ds.name, ig_name,
-                                          f"{ig_name} is required in {meta['structure']} but not in the spec",
+                                          f"{ig_name} is required in {meta['structure']} but missing",
                                           ds.row, f"{meta['doc']} {meta['structure']}.{ig_name}", "presence"))
         result.nonstandard[ds.name] = nonstandard
 

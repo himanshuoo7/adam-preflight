@@ -273,9 +273,11 @@ def read_excel(path: str, template: str | None = None) -> Spec:
             values=[v.strip() for v in rec.get("value", "").split(",") if v.strip()]))
     for rec in table("valuelevel"):
         wid = rec.get("where", "")
+        conds = wheres.get(wid, _parse_where(wid))
+        readable = " and ".join(f"{c.variable} {c.comparator} {','.join(c.values)}" for c in conds) or wid
         spec.value_level.append(ValueLevel(
             dataset=rec.get("dataset", "").upper(), variable=rec.get("variable", "").upper(),
-            where=wheres.get(wid, _parse_where(wid)), where_text=wid,
+            where=conds, where_text=readable,
             data_type=_norm_type(rec.get("type", ""), rec.get("variable", "")),
             length=_int(rec.get("length")), format=rec.get("format", ""),
             codelist=rec.get("codelist", ""), origin=rec.get("origin", ""),

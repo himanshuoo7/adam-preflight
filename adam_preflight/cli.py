@@ -66,7 +66,9 @@ def main(argv=None) -> int:
     sub = p.add_subparsers(dest="cmd", required=True)
 
     v = sub.add_parser("validate", help="check a spec (define.xml or Excel)")
-    v.add_argument("spec", help="ADaM define.xml or spec workbook (.xlsx)")
+    v.add_argument("spec", help="ADaM define.xml, spec workbook (.xlsx), or a folder of datasets (with or without define.xml)")
+    v.add_argument("--data", nargs="+", help="ADaM datasets (xpt, sas7bdat, Dataset-JSON, csv, xlsx files or folders) to check")
+    v.add_argument("--sdtm-data", nargs="+", help="SDTM datasets, for ADaM-to-SDTM data rules (USUBJID in DM, --SEQ traceability...)")
     v.add_argument("--pmda", help="PMDA Study Data Validation Rules workbook (default: from 'adam-preflight setup')")
     v.add_argument("--rules", default=os.environ.get(ENV_RULES),
                    help=f"CDISC ADaM Conformance Rules workbook or compiled .json (or set {ENV_RULES})")
@@ -155,7 +157,20 @@ def main(argv=None) -> int:
     if not a.rules:
         print(f"note: no CDISC ADaM rules (--rules, {ENV_RULES} or 'adam-preflight setup'); "
               "running the other checks only", file=sys.stderr)
-    spec = read_spec(a.spec, a.template)
+    from pathlib import Path
+    from .data import read_data
+    data = read_data(a.data) if a.data else None
+    if Path(a.spec).is_dir():  # a folder of datasets, maybe with its define.xml
+        data = read_data([a.spec])
+        define = next((p for p in Path(a.spec).iterdir() if p.name.lower() == "define.xml"), None)
+        if define is not None:
+            a.spec = str(define)
+    if Path(a.spec).is_dir():
+        from .datacheck import spec_from_tables
+        spec = spec_from_tables(data, f"{a.spec} (datasets)")
+    else:
+        spec = read_spec(a.spec, a.template)
+    sdtm_data = read_data(a.sdtm_data) if a.sdtm_data else None
     if a.sdtm_define:
         spec.sdtm = read_sdtm_metadata(a.sdtm_define)
     rules = load_catalogue(a.rules) if a.rules else None
@@ -178,7 +193,7 @@ def main(argv=None) -> int:
     try:
         from .regulators import Pmda
         pmda = Pmda(pmda_path) if pmda_path else None
-        result = validate(spec, rules, ig, catalogue_label(a.rules), ct, pmda)
+        result = validate(spec, rules, ig, catalogue_label(a.rules), ct, pmda, data, sdtm_data)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

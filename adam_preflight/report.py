@@ -81,10 +81,11 @@ def write_xlsx(result: Result, path: str) -> None:
         ("Warnings", c["findings"].get("Warning", 0)),
         ("Notices", c["findings"].get("Notice", 0)),
         ("", ""),
-        ("Catalogue rules run on the spec", c["rules"].get("ran", 0)),
+        ("Datasets checked", ", ".join(result.datasets_checked) or "none (spec stage only)"),
+        ("Catalogue rules run", c["rules"].get("ran", 0)),
         ("Skipped (inputs missing / class absent)", c["rules"].get("skipped", 0)),
-        ("Need dataset values (not checkable on a spec)", c["rules"].get("data", 0)),
-        ("Not yet compiled", c["rules"].get("unsupported", 0)),
+        ("Need dataset values (give --data to run them)", c["rules"].get("data", 0)),
+        ("Not compiled", c["rules"].get("unsupported", 0)),
     ]
     for r in rows:
         ws.append(r)

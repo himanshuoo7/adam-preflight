@@ -68,12 +68,19 @@ def test_variable_column_condition_is_kept():
     assert r.params["when"] == {"kind": "vars", "pats": ["TRTPGy", "TRTA"], "mode": "all"}
 
 
-def test_data_rules_are_not_compiled():
+def test_data_rules_compile_to_data_kinds():
     r = compile_row(row(154, "Within a given PARAMCD for a subject, more than one record has ABLFL equal to Y",
                         "BASETYPE is not present"))
-    assert r.status == "data" and not r.kind
+    assert (r.status, r.kind) == ("data", "d_one_baseline")
     r = compile_row(row(447, "AVISIT is not populated", "AVISITN is populated"))
-    assert r.status == "data"
+    assert (r.status, r.kind, r.params["when"]) == ("data", "d_populated", ["AVISITN"])
+    r = compile_row(row(769, "There is more than one value of AESEV for a given value of AESEVN",
+                        "On rows where both AESEV and AESEVN are both populated."))
+    assert r.kind == "d_one_value" and r.params["a"] == "AESEV" and r.params["when"] == ["AESEV", "AESEVN"]
+    r = compile_row(row(225, "PCHG is not equal to ((AVAL - BASE)/BASE)*100", "PCHG is populated."))
+    assert r.kind == "d_arith" and r.params["op"] == "pct"
+    r = compile_row(row(999, "Something nobody wrote a template for", ""))
+    assert r.status == "unsupported" and not r.kind
 
 
 def test_ig_versions_normalise():

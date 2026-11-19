@@ -48,6 +48,8 @@ class Result:
     ct: str = ""  # CT package label when terminology was checked
     define_version: str = ""  # "2.0" / "2.1" when the input was a define.xml
     pmda: str = ""  # PMDA rules label when findings carry PMDA severities
+    datasets_checked: list[str] = field(default_factory=list)
+    data_mode: bool = False  # datasets were given: data rules run in the dataset stage
     schema_valid: bool | None = None
 
 
@@ -156,7 +158,7 @@ def k_present(rule, spec, ds):
         if not any(_present(ds, t) for t in targets):
             names = " / ".join(targets)
             yield ds.name, targets[0] if len(targets) == 1 else "", \
-                f"{names} not in the spec" + (f" although {why}" if why else ""), ds.row
+                f"{names} is missing" + (f" although {why}" if why else ""), ds.row
 
 
 def k_prohibited(rule, spec, ds):
@@ -419,7 +421,7 @@ DATASET_KINDS = {"dataset_exists", "dataset_label", "dataset_name_for_label", "d
 
 
 def run_catalogue(spec: Spec, rules: list[Rule], ig: str, source: str, result: Result) -> None:
-    for rule in (r for r in rules if r.ig == ig):
+    for rule in (r for r in rules if r.ig == ig and not (r.status == "data" and result.data_mode)):
         cov = Coverage(rule, "ran")
         result.coverage.append(cov)
         if rule.status == "data":

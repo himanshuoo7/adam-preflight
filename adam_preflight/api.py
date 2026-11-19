@@ -35,7 +35,8 @@ def available_versions(rules: list[Rule] | None) -> list[str]:
     return sorted({r.ig for r in rules if r.ig}) if rules else list(IG_VERSIONS)
 
 
-def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "", ct=None, pmda=None) -> Result:
+def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "", ct=None, pmda=None,
+             data=None, sdtm_data=None) -> Result:
     """Rules differ by ADaMIG version, so the version is always the user's choice:
     nothing is defaulted. A spec that declares another version is reported."""
     chosen = norm_ig_version(ig)
@@ -44,7 +45,7 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
     if chosen not in available_versions(rules):
         raise ValueError(f"the rules catalogue has no ADaMIG {chosen} rule set; it has "
                          f"{', '.join(available_versions(rules))}")
-    result = Result(spec=spec, ig=chosen, catalogue=catalogue_label)
+    result = Result(spec=spec, ig=chosen, catalogue=catalogue_label, data_mode=bool(data))
     if spec.ig_version and spec.ig_version != chosen:
         result.findings.append(Finding(
             rule="SPC-I13", source="Built-in", severity="Warning", dataset="", variable="",
@@ -66,6 +67,14 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
         from .definechecks import run_define_checks
         run_define_checks(spec.source, result, ct)
     run_builtin(spec, result)
+    if data:
+        from .datacheck import run_consistency, run_data_rules, run_value_checks
+        result.datasets_checked = sorted(data)
+        if not spec.source.endswith("(datasets)"):
+            run_consistency(spec, data, result)
+        run_value_checks(spec, data, rules, result)
+        if rules:
+            run_data_rules(spec, data, rules, result, sdtm_data)
     from .regulators import annotate, run_fda_checks
     run_fda_checks(spec, result)
     result.findings = _drop_duplicates(_one_unverifiable_per_variable(result.findings))

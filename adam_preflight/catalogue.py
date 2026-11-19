@@ -322,6 +322,12 @@ def compile_row(row: dict) -> Rule:
             rule.status, rule.kind, rule.params, rule.note = out
             _implicit_condition(rule)
             return rule
+    from .datarules import compile_data
+    d = compile_data(text, cond, var)
+    if d:
+        rule.status = "data"
+        rule.kind, rule.params, rule.note = d
+        return rule
     rule.status = "data" if _DATA_HINT.search(text + " " + cond) else "unsupported"
     return rule
 

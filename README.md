@@ -1,75 +1,61 @@
 # ADaM Preflight
 
-Checks an ADaM specification against the CDISC ADaM Conformance Rules **before any
-dataset is programmed**. Pinnacle 21 and CDISC CORE validate finished datasets; by then
-a wrong ADSL label or a flag codelist that allows `N` means rework across every
-dataset and table. This tool runs the rules a spec can answer on the spec itself.
+Validates ADaM work at both ends: the **specification before any dataset exists**,
+and the **datasets** once they do. Every finding cites the rule behind it and, where
+a regulator rates it, how PMDA and FDA would.
 
 ```sh
-python3.12 -m venv .venv && .venv/bin/pip install -e '.[test]'
-adam-preflight rules "ADaM Conformance Rules v5.0.xlsx" --save rules-v5.0.json   # once
-adam-preflight validate ADaM_define.xml --rules rules-v5.0.json --sdtm-define SDTM_define.xml --ig 1.1 -o report.xlsx
-adam-preflight validate adam_spec.xlsx --rules rules-v5.0.json      # at a terminal: asks which ADaMIG version
+python3.12 -m venv .venv && .venv/bin/pip install -e '.[test]'      # add [data] for .sas7bdat
+adam-preflight setup ~/standards            # once: finds your downloaded CDISC / PMDA rule files and schemas
+adam-preflight ct fetch 2025-03-28          # once per CT version you use
+
+adam-preflight validate adam_spec.xlsx                       # spec stage (asks the ADaMIG and CT versions)
+adam-preflight validate define.xml --ig 1.3 --ct 2025-03-28  # define.xml: spec + Define-XML rules
+adam-preflight validate submission/adam --ig 1.3 --ct 2025-03-28 --sdtm-data submission/sdtm -o report.xlsx
+                                                             # datasets (+ their define.xml if in the folder)
 ```
 
-**The ADaMIG version is always the user's choice.** The CDISC rules differ by version
-(ABLFL is rule 176 up to 1.1 and rule 494 from 1.2; ONTRTFL's Y-or-null rule exists
-only up to 1.1), so nothing is assumed. At a terminal the tool asks, offering the
-version the spec declares; in a pipeline `--ig` is required and the run stops (exit 2)
-without it. Choosing a version other than the declared one is reported (SPC-I13),
-because reviewers validate against the declared version.
+The ADaMIG and CT versions are always the user's choice, never assumed: a terminal
+session asks (offering what the spec declares), a pipeline must pass `--ig` / `--ct`.
+Exit code 1 when errors are found (`--fail-on warning|never`).
 
-Exit code 1 when errors are found (`--fail-on warning|never` to change), so it can
-gate a pipeline.
+## What is checked
 
-## Inputs
+| Layer | Source | Ids |
+|---|---|---|
+| ADaM conformance, spec and data | CDISC ADaM Conformance Rules (v5.0: compiled from the rule text; 256 spec-checkable and **all 439 data rules** for ADaMIG 1.3) | `ADCR-n` |
+| ADaM standard metadata | ADaMIG 1.0–1.3, OCCDS, ADAE, TTE, MD, NCA, popPK (CDISC Library content, bundled) — standard labels and types, required variables, IG value lists, non-standard variables | `SPC-G` |
+| Controlled Terminology | CDISC CT for the chosen release (SDTM, ADaM, Define-XML packages) — terms, case, synonyms, extensions, NCI codes, bindings | `CT0n` |
+| Define-XML | XSD schemas (135 schema rules) + 79 of CDISC's 90 Define-XML specification rules (rest: SDTM-only, via CT, or data) | `DEF-n` |
+| Regulators | PMDA Validation Rules (severity on every finding, incl. Reject; 23 PMDA-only Define-XML checks); FDA technical rejection 1736 and conformance-guide expectations | `DDnnnn` `ODnnnn` `FDA-` |
+| Integrity and expert review | spec contradictions; the manual checks of Minjoe & Widel (PharmaSUG 2026) | `SPC-I` `SPC-R` |
+| Datasets vs spec | variables, types, lengths, labels, codelist and value-level values, key uniqueness | `SPC-X` `SPC-V` |
 
-| Input | Notes |
-|---|---|
-| ADaM define.xml | Define-XML 2.0 and 2.1; ADaMIG version read from the define |
-| ADaM spec workbook | Pinnacle 21 template, and sponsor templates whose headers use common names. Sheets are found by their headers, not names. Combined "codelist or format" columns, methods referenced by name, predecessors kept in the comment column, `[MEDDRA]`-style dictionary references and "Date" meaning a SAS date are all handled. Anything else: `--template mapping.json` (`{"sheets": {"My Vars": "variables"}, "columns": {"variables": {"codelist": "CT Ref"}}}`) |
-| SDTM define.xml (optional) | Enables the ADaM-to-SDTM rules (same-name labels and types, SDTM-conditional requirements) and predecessor checks |
-| Conformance Rules catalogue | The CDISC workbook (free to registered CDISC users) or the JSON `adam-preflight rules --save` writes. Not bundled. |
+Data: SAS XPT v5 (own reader: IBM floats, special missing values, attributes),
+SAS7BDAT, Dataset-JSON 1.0/1.1, CSV, Excel. With SDTM datasets: USUBJID in DM,
+--SEQ traceability, SDTM values copied into ADaM, ADSL vs DM.
 
-## What runs
+The report (xlsx/json) has the findings with PMDA/FDA ratings, a coverage sheet
+listing every catalogue rule with what happened to it and how an ambiguous sentence
+was read, and the non-standard variables to review.
 
-**CDISC rules (`ADCR-<rule id>`).** The catalogue states each rule in regular English
-(`TRTxxA is not present` when `TRTxxAN is present`). `adam_preflight/catalogue.py` matches
-each rule against a fixed set of templates and compiles it; with v5.0 that is
-259 of 699 ADaMIG 1.3 rule rows. The rest need dataset values ("populated",
-"one value per", record comparisons) and are reported as such, never guessed.
-The **Rule Coverage** sheet lists every rule with what happened to it: ran,
-skipped (and why), needs data, or not compiled — plus how an ambiguous sentence was read.
+## Inputs the user supplies
 
-Rule kinds: required/conditional variables (with `xx`/`y`/`*` placeholders and
-index arithmetic such as `TRT{xx-1}P`), prohibited variables, allowed and forbidden
-values (checked against the codelists and value-level codelists the spec attaches),
-label wording, date/time/datetime formats, numeric types, name/label/length limits,
-ADSL and SDTM consistency, dataset naming and labels, PARAMCD values.
+CDISC distributes its rule workbooks and Define-XML packages to registered users, and
+PMDA publishes its rules on pmda.go.jp; none are bundled. Put them in one folder and
+run `adam-preflight setup <folder>`. CT packages are fetched on demand
+(`adam-preflight ct fetch`) from the files CDISC ships with CDISC CORE.
 
-**Built-in checks.**
-- `SPC-I..` integrity: undefined codelists and methods, Derived without a method,
-  Predecessor without a source, keys not in the dataset, value-level rows pointing at
-  missing variables or PARAMCD values, type clashes with ADSL.
-- `SPC-R..` review: the manual checks ADaM experts recommend (Minjoe & Widel,
-  PharmaSUG 2026 DS-134), automated as far as a spec allows — derivations that branch
-  on PARAMCD (belong in value-level metadata), AVALC without a codelist, Y/N variables
-  not named *FL, date formats without DT/TM/DTM names, BDS variables in OCCDS,
-  several datasets cut from one SDTM domain without saying which subset each holds.
+## Design choices
 
-## Deliberate choices
-
-- **Precision over coverage.** "A and B are not present" is read as "none present";
-  IG variables with fixed labels (TRTSDT, EOSDT...) are exempt from the
-  `{Start Date}`-style label rules; a rule whose condition hides in the Variable column
-  (764) keeps it. Each of these is noted on the coverage sheet.
-- **Empty or unclassified datasets** are reported once, not by every rule.
-- **Not yet supported:** rules comparing with ADaMIG variable metadata (standard
-  labels/types: 18, 200, 590), which need the CDISC Library API; SUPPQUAL-conditional
-  rules (640).
+- **Precision over coverage**: ambiguous rule sentences are read conservatively and
+  the reading is shown; a finding reported by an official rule and a built-in check
+  appears once, under the official id; "could not be checked" is said, not hidden.
+- **No silent defaults** for versions; anything skipped is reported with the reason.
+- Data in pickles from CORE is loaded only through an unpickler that refuses code.
 
 ## Tests
 
-`pytest` runs everything that needs no catalogue. With `ADAM_PREFLIGHT_RULES` pointing at
-the catalogue (xlsx or compiled json) it also checks the public CDISC pilot define
-end to end. Fixtures in `tests/fixtures/external` come from pharmaverse/metacore (MIT).
+`pytest` runs without any downloaded files. Point `ADAM_PREFLIGHT_RULES`,
+`ADAM_PREFLIGHT_DEFINE_PACKAGES` and `ADAM_PREFLIGHT_PILOT_DATA` at local copies to
+also run the catalogue, schema and CDISC-pilot tests.
