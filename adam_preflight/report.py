@@ -1,0 +1,134 @@
+"""Write a Result as an Excel workbook, JSON, or a console summary."""
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter
+from dataclasses import asdict
+from datetime import datetime
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
+
+from . import __version__
+from .engine import Result
+
+_SEV_FILL = {"Error": "F8D7DA", "Warning": "FFF3CD", "Notice": "E2E8F0"}
+_HEAD = PatternFill("solid", fgColor="1F2937")
+
+
+def _sheet(ws, headers, rows, widths):
+    ws.append(headers)
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = _HEAD
+        c.alignment = Alignment(vertical="center")
+    for r in rows:
+        ws.append(r)
+    for i, w in enumerate(widths, start=1):
+        ws.column_dimensions[get_column_letter(i)].width = w
+    ws.freeze_panes = "A2"
+    if rows:
+        ws.auto_filter.ref = f"A1:{get_column_letter(len(headers))}{len(rows) + 1}"
+    for row in ws.iter_rows(min_row=2):
+        for c in row:
+            c.alignment = Alignment(wrap_text=True, vertical="top")
+
+
+def counts(result: Result) -> dict:
+    sev = Counter(f.severity for f in result.findings)
+    cov = Counter(c.outcome for c in result.coverage)
+    return {"findings": dict(sev), "rules": dict(cov)}
+
+
+def write_xlsx(result: Result, path: str) -> None:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Summary"
+    spec = result.spec
+    c = counts(result)
+    rows = [
+        ("Spec", os.path.basename(spec.source)),
+        ("ADaMIG version applied", result.ig + " (chosen by the user)"),
+        ("ADaMIG version the spec declares", spec.ig_version or "not declared"),
+        ("Conformance rules", result.catalogue or "not loaded (built-in checks only)"),
+        ("SDTM metadata", "provided" if spec.sdtm is not None else "not provided (SDTM-dependent rules skipped)"),
+        ("Run at", datetime.now().strftime("%Y-%m-%d %H:%M")),
+        ("Tool", f"ADaM Preflight {__version__}"),
+        ("", ""),
+        ("Errors", c["findings"].get("Error", 0)),
+        ("Warnings", c["findings"].get("Warning", 0)),
+        ("Notices", c["findings"].get("Notice", 0)),
+        ("", ""),
+        ("Catalogue rules run on the spec", c["rules"].get("ran", 0)),
+        ("Skipped (inputs missing / class absent)", c["rules"].get("skipped", 0)),
+        ("Need dataset values (not checkable on a spec)", c["rules"].get("data", 0)),
+        ("Not yet compiled", c["rules"].get("unsupported", 0)),
+    ]
+    for r in rows:
+        ws.append(r)
+    for cell in ws["A"]:
+        cell.font = Font(bold=True)
+    ws.column_dimensions["A"].width = 46
+    ws.column_dimensions["B"].width = 70
+    ws.append(())
+    ws.append(("Dataset", "Class", "Subclass", "Variables", "Errors", "Warnings", "Notices"))
+    for cell in ws[ws.max_row]:
+        cell.font = Font(bold=True)
+    per = Counter((f.dataset, f.severity) for f in result.findings)
+    for ds in spec.datasets.values():
+        ws.append((ds.name, ds.adam_class or ds.raw_class or "(none)", ds.subclass, len(ds.variables),
+                   per[(ds.name, "Error")], per[(ds.name, "Warning")], per[(ds.name, "Notice")]))
+
+    fs = wb.create_sheet("Findings")
+    _sheet(fs, ["Severity", "Rule", "Dataset", "Variable", "Finding", "Rule text", "Cited", "Source", "Location"],
+           [(f.severity, f.rule, f.dataset, f.variable, f.message, f.rule_text, f.cited, f.source, f.location)
+            for f in result.findings],
+           [10, 11, 10, 12, 60, 50, 22, 26, 22])
+    for row in fs.iter_rows(min_row=2):
+        fill = _SEV_FILL.get(row[0].value)
+        if fill:
+            row[0].fill = PatternFill("solid", fgColor=fill)
+
+    cs = wb.create_sheet("Rule Coverage")
+    _sheet(cs, ["Rule", "IG", "Class", "Subclass", "Failure criterion", "Condition", "Outcome", "Why",
+                "Datasets checked", "Findings", "Variables without listed values", "Interpretation"],
+           [(c.rule.ref, c.rule.ig, ", ".join(c.rule.classes), ", ".join(c.rule.subclasses), c.rule.text,
+             c.rule.condition, c.outcome, c.reason, c.datasets, c.findings, c.unverifiable, c.rule.note)
+            for c in result.coverage],
+           [11, 5, 14, 10, 50, 40, 11, 34, 9, 9, 12, 36])
+    wb.save(path)
+
+
+def write_json(result: Result, path: str) -> None:
+    out = {
+        "spec": result.spec.source, "ig": result.ig, "catalogue": result.catalogue,
+        "summary": counts(result),
+        "findings": [asdict(f) for f in result.findings],
+        "coverage": [{"rule": c.rule.ref, "outcome": c.outcome, "reason": c.reason,
+                      "datasets": c.datasets, "findings": c.findings} for c in result.coverage],
+    }
+    json.dump(out, open(path, "w"), indent=1)
+
+
+def console(result: Result, limit: int = 25) -> str:
+    c = counts(result)
+    lines = [
+        f"Spec: {result.spec.source}",
+        f"ADaMIG {result.ig} (chosen)"
+        + (f", spec declares {result.spec.ig_version}" if result.spec.ig_version and result.spec.ig_version != result.ig else "")
+        + f" · {result.catalogue or 'built-in checks only'}"
+        + ("" if result.spec.sdtm is not None else " · no SDTM metadata"),
+        f"{c['findings'].get('Error', 0)} errors, {c['findings'].get('Warning', 0)} warnings, "
+        f"{c['findings'].get('Notice', 0)} notices",
+    ]
+    if result.coverage:
+        lines.append(f"Catalogue rules: {c['rules'].get('ran', 0)} ran, {c['rules'].get('skipped', 0)} skipped, "
+                     f"{c['rules'].get('data', 0)} need data, {c['rules'].get('unsupported', 0)} not compiled")
+    for f in result.findings[:limit]:
+        where = ".".join(x for x in (f.dataset, f.variable) if x)
+        lines.append(f"  {f.severity:<7} {f.rule:<9} {where:<18} {f.message}")
+    if len(result.findings) > limit:
+        lines.append(f"  ... {len(result.findings) - limit} more in the report")
+    return "\n".join(lines)
