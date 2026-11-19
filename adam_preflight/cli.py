@@ -92,11 +92,21 @@ def main(argv=None) -> int:
                                       "Define-XML schemas) in a folder and remember them")
     su.add_argument("folder")
 
+    sub.add_parser("mcp", help="run as an MCP server on stdio (for Claude and other MCP clients)")
+
     c = sub.add_parser("rules", help="compile the catalogue and show what can run on a spec")
     c.add_argument("catalogue")
     c.add_argument("--save", help="write the compiled rules as JSON (faster to load)")
 
     a = p.parse_args(argv)
+    if a.cmd == "mcp":
+        try:
+            from .mcp_server import main as serve
+        except ImportError:
+            print("error: the MCP server needs the mcp package: pip install 'adam-preflight[mcp]'", file=sys.stderr)
+            return 2
+        serve()
+        return 0
     if a.cmd == "ct":
         from . import ct as ctmod
         if a.action == "fetch":

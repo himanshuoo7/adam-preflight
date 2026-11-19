@@ -19,6 +19,25 @@ The ADaMIG and CT versions are always the user's choice, never assumed: a termin
 session asks (offering what the spec declares), a pipeline must pass `--ig` / `--ct`.
 Exit code 1 when errors are found (`--fail-on warning|never`).
 
+## Use it from Claude (MCP)
+
+ADaM Preflight runs as a local MCP server, so an assistant can validate files on your
+machine without them leaving it:
+
+```sh
+pip install 'adam-preflight[mcp]'
+claude mcp add adam-preflight -- adam-preflight mcp         # Claude Code
+```
+
+Claude Desktop (`claude_desktop_config.json`):
+
+```json
+{"mcpServers": {"adam-preflight": {"command": "adam-preflight", "args": ["mcp"]}}}
+```
+
+Tools: `setup_status`, `validate` (spec, define.xml or dataset folder; the ADaMIG
+version is a required argument), `explain_rule`, `fetch_ct`.
+
 ## What is checked
 
 | Layer | Source | Ids |

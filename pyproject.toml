@@ -11,6 +11,7 @@ dependencies = ["openpyxl>=3.1", "lxml>=5"]
 
 [project.optional-dependencies]
 data = ["pandas>=2"]  # only for reading .sas7bdat; XPT, Dataset-JSON, CSV and Excel need nothing extra
+mcp = ["mcp>=2.3,<3"]
 test = ["pytest>=8"]
 
 [project.scripts]
