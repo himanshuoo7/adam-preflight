@@ -13,6 +13,28 @@ from .readers.define_xml import read_sdtm_metadata
 from .report import console, write_json, write_xlsx
 
 ENV_RULES = "ADAM_PREFLIGHT_RULES"
+ENV_CT = "ADAM_PREFLIGHT_CT"
+
+
+def ask_ct(declared: dict, stdin=None, out=None) -> str:
+    """Ask which downloaded CT version to apply; Enter skips terminology checks."""
+    from .ct import cached_versions, nearest
+    stdin, out = stdin or sys.stdin, out or sys.stderr
+    if not stdin.isatty():
+        return ""
+    have = cached_versions()
+    dates = sorted({v[:10] for v in declared.values() if v})
+    print("Which CDISC Controlled Terminology version does this study use?", file=out)
+    if dates:
+        print(f"  the spec declares: {', '.join(f'{k} {v}' for k, v in declared.items())}", file=out)
+    if not have:
+        print("  none downloaded yet (adam-preflight ct fetch <date>); skipping terminology checks", file=out)
+        return ""
+    print(f"  downloaded: {', '.join(have)}", file=out)
+    default = next((nearest(d, have, 3) for d in dates if nearest(d, have, 3)), "")
+    print(f"CT version [{default or 'Enter to skip'}]: ", end="", file=out, flush=True)
+    answer = stdin.readline().strip()
+    return answer or default
 
 
 def ask_version(declared: str, versions: list[str], rules, stdin=None, out=None) -> str:
@@ -51,15 +73,35 @@ def main(argv=None) -> int:
                                 "required in pipelines. Never assumed, because the rules differ by version")
     v.add_argument("--sdtm-define", help="SDTM define.xml, enabling ADaM-to-SDTM rules")
     v.add_argument("--template", help="JSON mapping for an Excel template the reader does not recognise")
+    v.add_argument("--ct", default=os.environ.get(ENV_CT),
+                   help=f"CDISC CT version (YYYY-MM-DD) to check codelists against; see 'adam-preflight ct list' (or set {ENV_CT})")
     v.add_argument("-o", "--out", help="write the report here (.xlsx or .json)")
     v.add_argument("--fail-on", choices=["error", "warning", "never"], default="error",
                    help="exit non-zero when findings at this level exist (default: error)")
+
+    t = sub.add_parser("ct", help="list or download CDISC Controlled Terminology versions")
+    t.add_argument("action", choices=["list", "fetch"])
+    t.add_argument("date", nargs="?", help="release date for fetch, e.g. 2025-03-28")
 
     c = sub.add_parser("rules", help="compile the catalogue and show what can run on a spec")
     c.add_argument("catalogue")
     c.add_argument("--save", help="write the compiled rules as JSON (faster to load)")
 
     a = p.parse_args(argv)
+    if a.cmd == "ct":
+        from . import ct as ctmod
+        if a.action == "fetch":
+            if not a.date:
+                print("error: give a release date, e.g. adam-preflight ct fetch 2025-03-28", file=sys.stderr)
+                return 2
+            print(f"downloaded {ctmod.fetch(a.date)}")
+            return 0
+        print("downloaded: " + (", ".join(ctmod.cached_versions()) or "none"))
+        try:
+            print("available: " + ", ".join(ctmod.remote_versions()))
+        except Exception as e:
+            print(f"available: (could not reach GitHub: {e})")
+        return 0
     if a.cmd == "rules":
         rules = load_catalogue(a.catalogue)
         for ig in sorted({r.ig for r in rules}):
@@ -83,8 +125,17 @@ def main(argv=None) -> int:
         print(f"error: choose the ADaMIG version with --ig {{{','.join(versions)}}}{declared}; "
               "rules differ by version, so it is never assumed", file=sys.stderr)
         return 2
+    ct = None
+    ct_date = a.ct or ask_ct(spec.ct_versions)
+    if ct_date:
+        from . import ct as ctmod
+        try:
+            ct = ctmod.load(ct_date)
+        except FileNotFoundError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 2
     try:
-        result = validate(spec, rules, ig, catalogue_label(a.rules))
+        result = validate(spec, rules, ig, catalogue_label(a.rules), ct)
     except ValueError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

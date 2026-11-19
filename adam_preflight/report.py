@@ -53,6 +53,7 @@ def write_xlsx(result: Result, path: str) -> None:
         ("ADaMIG version applied", result.ig + " (chosen by the user)"),
         ("ADaMIG version the spec declares", spec.ig_version or "not declared"),
         ("Conformance rules", result.catalogue or "not loaded (built-in checks only)"),
+        ("Controlled Terminology", result.ct or "not checked"),
         ("SDTM metadata", "provided" if spec.sdtm is not None else "not provided (SDTM-dependent rules skipped)"),
         ("Run at", datetime.now().strftime("%Y-%m-%d %H:%M")),
         ("Tool", f"ADaM Preflight {__version__}"),
@@ -128,6 +129,7 @@ def console(result: Result, limit: int = 25) -> str:
         f"ADaMIG {result.ig} (chosen)"
         + (f", spec declares {result.spec.ig_version}" if result.spec.ig_version and result.spec.ig_version != result.ig else "")
         + f" · {result.catalogue or 'built-in checks only'}"
+        + f" · {result.ct or 'CT not checked'}"
         + ("" if result.spec.sdtm is not None else " · no SDTM metadata"),
         f"{c['findings'].get('Error', 0)} errors, {c['findings'].get('Warning', 0)} warnings, "
         f"{c['findings'].get('Notice', 0)} notices",

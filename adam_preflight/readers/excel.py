@@ -63,6 +63,8 @@ ALIASES: dict[str, dict[str, list[str]]] = {
         "type": ["data type"],
         "term": ["term", "coded value", "value", "submission value"],
         "decode": ["decoded value", "description / decoded value", "decode"],
+        "nci_code": ["nci codelist code", "codelist code", "nci code"],
+        "term_code": ["nci term code", "term code"],
     },
     "methods": {
         "id": ["id", "computational method name", "method name", "method"],
@@ -184,20 +186,28 @@ def read_excel(path: str, template: str | None = None) -> Spec:
         return out
 
     for rec in table("study"):
-        if rec.get("attribute", "").lower() in ("standardversion", "standard version", "adamig version"):
+        attr = rec.get("attribute", "").lower()
+        if attr in ("standardversion", "standard version", "adamig version"):
             spec.ig_version = norm_ig_version(rec.get("value"))
+        m = re.match(r"^(sdtm|adam|define-xml|define) ?ct ?(version)?$", attr)
+        if m and rec.get("value"):
+            spec.ct_versions[m.group(1).upper().replace("DEFINE", "DEFINE-XML").replace("DEFINE-XML-XML", "DEFINE-XML")] = rec["value"]
 
     # Codelists (one row per term)
     for rec in table("codelists"):
         cid = rec.get("id") or rec.get("name")
         if not cid:
             continue
-        cl = spec.codelists.setdefault(cid, Codelist(id=cid, name=rec.get("name", ""), data_type=rec.get("type", "")))
+        cl = spec.codelists.setdefault(cid, Codelist(id=cid, name=rec.get("name", ""), data_type=rec.get("type", ""),
+                                                     row=rec["_row"]))
+        cl.nci_code = cl.nci_code or rec.get("nci_code", "")
         term = rec.get("term", "")
         if term and term not in cl.terms:
             cl.terms.append(term)
             if rec.get("decode"):
                 cl.decodes[term] = rec["decode"]
+            if rec.get("term_code"):
+                cl.term_codes[term] = rec["term_code"]
     for rec in table("dictionaries"):
         if rec.get("id"):
             spec.codelists[rec["id"]] = Codelist(id=rec["id"], external=rec.get("dictionary") or "external")

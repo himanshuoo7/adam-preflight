@@ -18,6 +18,9 @@ class Codelist:
     terms: list[str] = field(default_factory=list)
     decodes: dict[str, str] = field(default_factory=dict)
     external: str = ""  # e.g. MedDRA: a dictionary, not an enumerated list
+    nci_code: str = ""  # CDISC codelist C-code the spec says this list is (C66742 ...)
+    term_codes: dict[str, str] = field(default_factory=dict)  # term -> NCI term C-code, when given
+    row: str = ""
 
     @property
     def enumerated(self) -> bool:
@@ -108,6 +111,7 @@ class Spec:
     codelists: dict[str, Codelist] = field(default_factory=dict)
     value_level: list[ValueLevel] = field(default_factory=list)
     methods: dict[str, str] = field(default_factory=dict)  # method id -> description
+    ct_versions: dict[str, str] = field(default_factory=dict)  # publishing set (SDTM, ADaM...) -> date declared
     sdtm: dict[str, dict[str, SourceVariable]] | None = None  # domain -> name -> var
     warnings: list[str] = field(default_factory=list)  # reader problems worth reporting
 

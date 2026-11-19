@@ -44,6 +44,7 @@ class Result:
     coverage: list[Coverage] = field(default_factory=list)
     catalogue: str = ""
     nonstandard: dict[str, list[str]] = field(default_factory=dict)  # dataset -> variables not in the IG
+    ct: str = ""  # CT package label when terminology was checked
 
 
 class Skip(Exception):

@@ -64,6 +64,9 @@ def read_define(path: str) -> Spec:
     d = "{%s}" % ns["def"]
     std_name, std_version = _ig_version(mdv, ns)
     spec = Spec(source=path, ig_version=norm_ig_version(std_version) if "ADAM" in std_name.upper() else "")
+    for std in mdv.findall("def:Standards/def:Standard", ns):  # Define-XML 2.1 declares CT packages
+        if std.get("Type") == "CT":
+            spec.ct_versions[std.get("PublishingSet", std.get("Name", ""))] = std.get("Version", "")
     if std_name and "ADAM" not in std_name.upper():
         spec.warnings.append(f"define.xml declares standard {std_name} {std_version}, not ADaM-IG")
 
@@ -73,7 +76,15 @@ def read_define(path: str) -> Spec:
 
     # Codelists
     for cl in mdv.findall("odm:CodeList", ns):
-        c = Codelist(id=cl.get("OID", ""), name=cl.get("Name", ""), data_type=cl.get("DataType", ""))
+        c = Codelist(id=cl.get("OID", ""), name=cl.get("Name", ""), data_type=cl.get("DataType", ""),
+                     row=f"CodeList {cl.get('OID', '')}")
+        alias = cl.find("odm:Alias[@Context='nci:ExtCodeID']", ns)
+        if alias is not None:
+            c.nci_code = alias.get("Name", "")
+        for item in cl.findall("odm:CodeListItem", ns) + cl.findall("odm:EnumeratedItem", ns):
+            ta = item.find("odm:Alias[@Context='nci:ExtCodeID']", ns)
+            if ta is not None:
+                c.term_codes[item.get("CodedValue", "")] = ta.get("Name", "")
         for item in cl.findall("odm:CodeListItem", ns):
             term = item.get("CodedValue", "")
             c.terms.append(term)

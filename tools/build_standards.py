@@ -71,6 +71,15 @@ def main(folder: str) -> None:
     OUT.write_text(json.dumps(out, separators=(",", ":"), sort_keys=True))
     print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")
 
+    # Variable -> CDISC codelist codes for the SDTMIG and ADaM standards (SDTM variables
+    # are often copied into ADaM: AESEV keeps the SDTM severity codelist).
+    maps = load(Path(folder) / "variable_codelist_maps.pkl")
+    keep = {k.removesuffix("-codelists"): {v: c for v, c in m.items() if v != "name"}
+            for k, m in maps.items() if k.startswith(("sdtmig-", "adam-"))}
+    cm = OUT.with_name("codelist_maps.json")
+    cm.write_text(json.dumps(keep, separators=(",", ":"), sort_keys=True))
+    print(f"wrote {cm} ({cm.stat().st_size // 1024} KB)")
+
 
 if __name__ == "__main__":
     main(sys.argv[1])

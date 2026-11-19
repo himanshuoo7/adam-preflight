@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 
 from .builtin import run_builtin
+from .ctchecks import run_ct_checks
 from .igchecks import run_ig_checks
 from .catalogue import CATALOGUE_NAME, Rule, load_catalogue
 from .engine import SEVERITY_ORDER, Finding, Result, run_catalogue
@@ -34,7 +35,7 @@ def available_versions(rules: list[Rule] | None) -> list[str]:
     return sorted({r.ig for r in rules if r.ig}) if rules else list(IG_VERSIONS)
 
 
-def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "") -> Result:
+def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str = "", ct=None) -> Result:
     """Rules differ by ADaMIG version, so the version is always the user's choice:
     nothing is defaulted. A spec that declares another version is reported."""
     chosen = norm_ig_version(ig)
@@ -52,6 +53,15 @@ def validate(spec: Spec, rules: list[Rule] | None, ig: str, catalogue_label: str
     if rules:
         run_catalogue(spec, rules, chosen, catalogue_label or CATALOGUE_NAME, result)
     run_ig_checks(spec, result)
+    if ct is not None:
+        result.ct = ct.label
+        run_ct_checks(spec, result, ct)
+    else:
+        result.findings.append(Finding(
+            rule="SPC-I15", source="Built-in", severity="Warning", dataset="", variable="",
+            message="Controlled Terminology was not checked: choose a CDISC CT version (--ct, after "
+                    "'adam-preflight ct fetch <date>')"
+                    + (f"; the spec declares {', '.join(f'{k} {v}' for k, v in spec.ct_versions.items())}" if spec.ct_versions else "")))
     run_builtin(spec, result)
     result.findings = _drop_duplicates(_one_unverifiable_per_variable(result.findings))
     result.findings.sort(key=lambda f: (SEVERITY_ORDER.get(f.severity, 9), f.dataset, f.variable, f.rule))
