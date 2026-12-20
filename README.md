@@ -78,3 +78,7 @@ run `adam-preflight setup <folder>`. CT packages are fetched on demand
 `pytest` runs without any downloaded files. Point `ADAM_PREFLIGHT_RULES`,
 `ADAM_PREFLIGHT_DEFINE_PACKAGES` and `ADAM_PREFLIGHT_PILOT_DATA` at local copies to
 also run the catalogue, schema and CDISC-pilot tests.
+
+## Licence
+
+Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
