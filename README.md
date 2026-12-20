@@ -1,5 +1,7 @@
 # ADaM Preflight
 
+<!-- mcp-name: io.github.himanshuoo7/adam-preflight -->
+
 Validates ADaM work at both ends: the **specification before any dataset exists**,
 and the **datasets** once they do. Every finding cites the rule behind it and, where
 a regulator rates it, how PMDA and FDA would.
@@ -10,26 +12,27 @@ Built by [Vajrra](https://vajrra.ai/preflight.html); its results on the CDISC pi
 
 ## Install
 
-Needs Python 3.11 or later.
-
-**macOS / Linux**
+Needs Python 3.11 or later. In a virtual environment:
 
 ```sh
+# macOS / Linux
 python3 -m venv ~/.adam-preflight/venv
-~/.adam-preflight/venv/bin/pip install "adam-preflight[mcp] @ https://github.com/himanshuoo7/adam-preflight/archive/refs/tags/v0.3.0.zip"
+~/.adam-preflight/venv/bin/pip install adam-preflight
 ~/.adam-preflight/venv/bin/adam-preflight --help
 ```
 
-**Windows (PowerShell)**
-
 ```powershell
+# Windows (PowerShell)
 py -m venv $HOME\.adam-preflight\venv
-& $HOME\.adam-preflight\venv\Scripts\pip install "adam-preflight[mcp] @ https://github.com/himanshuoo7/adam-preflight/archive/refs/tags/v0.3.0.zip"
+& $HOME\.adam-preflight\venv\Scripts\pip install adam-preflight
 & $HOME\.adam-preflight\venv\Scripts\adam-preflight --help
 ```
 
-With [uv](https://docs.astral.sh/uv/): `uv tool install "adam-preflight[mcp] @ git+https://github.com/himanshuoo7/adam-preflight"`.
-Add `data` to the extras (`[mcp,data]`) to read `.sas7bdat` files; XPT, Dataset-JSON, CSV and Excel need nothing extra.
+With [uv](https://docs.astral.sh/uv/): `uv tool install adam-preflight`, or run the MCP server
+without installing anything: `uvx adam-preflight mcp`.
+Add the `data` extra (`adam-preflight[data]`) to read `.sas7bdat` files; XPT, Dataset-JSON,
+CSV and Excel need nothing extra. If PyPI is blocked on your network, install a release
+archive instead: `pip install https://github.com/himanshuoo7/adam-preflight/archive/refs/tags/v0.3.1.zip`.
 
 ## Use it from Claude (MCP)
 
@@ -42,6 +45,9 @@ adam-preflight mcp-install --client claude-code   # Claude Code
 adam-preflight mcp-install --client cursor        # Cursor
 adam-preflight mcp-install --client print         # any other MCP client: prints the JSON entry
 ```
+
+It is also listed in the [MCP Registry](https://registry.modelcontextprotocol.io/) as
+`io.github.himanshuoo7/adam-preflight`, so clients that browse the registry can add it directly.
 
 Then ask, for example: *"Check ~/study/adam/adam_spec.xlsx against ADaMIG 1.3 and CT 2025-03-28,
 and explain the errors."* Tools: `setup_status`, `validate` (spec, define.xml or dataset folder;

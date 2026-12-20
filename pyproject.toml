@@ -4,11 +4,11 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adam-preflight"
-version = "0.3.0"
+version = "0.3.1"
 description = "Validate CDISC ADaM specifications and datasets against the ADaM Conformance Rules, on your own machine; CLI and MCP server"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}
-dependencies = ["openpyxl>=3.1", "lxml>=5"]
+dependencies = ["openpyxl>=3.1", "lxml>=5", "mcp>=2.3,<3"]
 readme = "README.md"
 keywords = ["CDISC", "ADaM", "validation", "clinical trials", "define.xml", "MCP"]
 classifiers = ["License :: OSI Approved :: Apache Software License", "Programming Language :: Python :: 3",
@@ -21,7 +21,7 @@ Issues = "https://github.com/himanshuoo7/adam-preflight/issues"
 
 [project.optional-dependencies]
 data = ["pandas>=2"]  # only for reading .sas7bdat; XPT, Dataset-JSON, CSV and Excel need nothing extra
-mcp = ["mcp>=2.3,<3"]
+mcp = []  # kept so older install commands still work; mcp is now a core dependency
 test = ["pytest>=8"]
 
 [project.scripts]
