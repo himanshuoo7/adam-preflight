@@ -82,3 +82,8 @@ also run the catalogue, schema and CDISC-pilot tests.
 ## Licence
 
 Apache License 2.0; see [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+ADaM Preflight is an independent project by Vajrra. It is not affiliated with or endorsed by
+CDISC, PMDA or the FDA. It does not include CDISC's rule workbooks or standards documents:
+each user downloads those from CDISC under CDISC's own terms. Rule numbers and short rule
+conditions appear in the code and tests only to identify and test the checks.
