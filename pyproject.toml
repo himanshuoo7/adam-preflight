@@ -4,11 +4,20 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "adam-preflight"
-version = "0.2.0"
-description = "Validate ADaM specifications against the CDISC ADaM Conformance Rules before any dataset exists"
+version = "0.3.0"
+description = "Validate CDISC ADaM specifications and datasets against the ADaM Conformance Rules, on your own machine; CLI and MCP server"
 requires-python = ">=3.11"
 license = {file = "LICENSE"}
 dependencies = ["openpyxl>=3.1", "lxml>=5"]
+readme = "README.md"
+keywords = ["CDISC", "ADaM", "validation", "clinical trials", "define.xml", "MCP"]
+classifiers = ["License :: OSI Approved :: Apache Software License", "Programming Language :: Python :: 3",
+               "Intended Audience :: Science/Research", "Topic :: Scientific/Engineering :: Medical Science Apps."]
+
+[project.urls]
+Homepage = "https://vajrra.ai/preflight.html"
+Source = "https://github.com/himanshuoo7/adam-preflight"
+Issues = "https://github.com/himanshuoo7/adam-preflight/issues"
 
 [project.optional-dependencies]
 data = ["pandas>=2"]  # only for reading .sas7bdat; XPT, Dataset-JSON, CSV and Excel need nothing extra

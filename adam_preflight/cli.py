@@ -93,6 +93,9 @@ def main(argv=None) -> int:
     su.add_argument("folder")
 
     sub.add_parser("mcp", help="run as an MCP server on stdio (for Claude and other MCP clients)")
+    mi = sub.add_parser("mcp-install", help="register the MCP server with Claude Desktop, Claude Code or Cursor")
+    mi.add_argument("--client", choices=["claude-desktop", "claude-code", "cursor", "print"], default="claude-desktop",
+                    help="where to register it (default: claude-desktop); 'print' only shows the JSON entry")
 
     c = sub.add_parser("rules", help="compile the catalogue and show what can run on a spec")
     c.add_argument("catalogue")
@@ -107,6 +110,9 @@ def main(argv=None) -> int:
             return 2
         serve()
         return 0
+    if a.cmd == "mcp-install":
+        from .mcp_install import install
+        return install(a.client)
     if a.cmd == "ct":
         from . import ct as ctmod
         if a.action == "fetch":

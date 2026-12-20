@@ -4,11 +4,76 @@ Validates ADaM work at both ends: the **specification before any dataset exists*
 and the **datasets** once they do. Every finding cites the rule behind it and, where
 a regulator rates it, how PMDA and FDA would.
 
-```sh
-python3.12 -m venv .venv && .venv/bin/pip install -e '.[test]'      # add [data] for .sas7bdat
-adam-preflight setup ~/standards            # once: finds your downloaded CDISC / PMDA rule files and schemas
-adam-preflight ct fetch 2025-03-28          # once per CT version you use
+Open source (Apache 2.0). It runs on your own machine: specs and datasets are never uploaded.
+Built by [Vajrra](https://vajrra.ai/preflight.html); its results on the CDISC pilot study are on the
+[proof page](https://vajrra.ai/preflight-proof.html).
 
+## Install
+
+Needs Python 3.11 or later.
+
+**macOS / Linux**
+
+```sh
+python3 -m venv ~/.adam-preflight/venv
+~/.adam-preflight/venv/bin/pip install "adam-preflight[mcp] @ https://github.com/himanshuoo7/adam-preflight/archive/refs/tags/v0.3.0.zip"
+~/.adam-preflight/venv/bin/adam-preflight --help
+```
+
+**Windows (PowerShell)**
+
+```powershell
+py -m venv $HOME\.adam-preflight\venv
+& $HOME\.adam-preflight\venv\Scripts\pip install "adam-preflight[mcp] @ https://github.com/himanshuoo7/adam-preflight/archive/refs/tags/v0.3.0.zip"
+& $HOME\.adam-preflight\venv\Scripts\adam-preflight --help
+```
+
+With [uv](https://docs.astral.sh/uv/): `uv tool install "adam-preflight[mcp] @ git+https://github.com/himanshuoo7/adam-preflight"`.
+Add `data` to the extras (`[mcp,data]`) to read `.sas7bdat` files; XPT, Dataset-JSON, CSV and Excel need nothing extra.
+
+## Use it from Claude (MCP)
+
+One command registers ADaM Preflight with your assistant. It writes the full path of the
+Python it was installed into, because desktop apps don't see your shell's PATH:
+
+```sh
+adam-preflight mcp-install                        # Claude Desktop, then restart it
+adam-preflight mcp-install --client claude-code   # Claude Code
+adam-preflight mcp-install --client cursor        # Cursor
+adam-preflight mcp-install --client print         # any other MCP client: prints the JSON entry
+```
+
+Then ask, for example: *"Check ~/study/adam/adam_spec.xlsx against ADaMIG 1.3 and CT 2025-03-28,
+and explain the errors."* Tools: `setup_status`, `validate` (spec, define.xml or dataset folder;
+the ADaMIG version is a required argument), `explain_rule`, `fetch_ct`.
+
+## Try it in a minute
+
+Validate the free sample ADaM datasets (ADSL, ADVS, ADTTE, ADAE) from
+[Vajrra's ADaM guide](https://vajrra.ai/blog/adam-guide.html#samples):
+
+```sh
+curl -LO https://vajrra.ai/assets/examples/adam/adam-sample-datasets.zip
+unzip adam-sample-datasets.zip -d samples
+adam-preflight validate samples --ig 1.3
+```
+
+## Add the CDISC rules
+
+Out of the box, ADaM Preflight runs its built-in checks against the ADaM standards' own
+metadata. For the full CDISC ADaM Conformance Rules, PMDA ratings and Define-XML checks,
+download the rule files yourself (they are not redistributed here) and point the tool at them once:
+
+1. With a free [CDISC account](https://www.cdisc.org/), download the
+   [ADaM Conformance Rules v5.0](https://www.cdisc.org/standards/foundational/adam/adam-conformance-rules-v5-0)
+   workbook, and optionally the Define-XML release packages and Define-XML conformance rules.
+2. Optionally, download the PMDA Study Data Validation Rules workbook from pmda.go.jp.
+3. Put them in one folder and run `adam-preflight setup <folder>`.
+4. Fetch the Controlled Terminology release your study uses: `adam-preflight ct fetch 2025-03-28`.
+
+## Command line
+
+```sh
 adam-preflight validate adam_spec.xlsx                       # spec stage (asks the ADaMIG and CT versions)
 adam-preflight validate define.xml --ig 1.3 --ct 2025-03-28  # define.xml: spec + Define-XML rules
 adam-preflight validate submission/adam --ig 1.3 --ct 2025-03-28 --sdtm-data submission/sdtm -o report.xlsx
@@ -16,27 +81,8 @@ adam-preflight validate submission/adam --ig 1.3 --ct 2025-03-28 --sdtm-data sub
 ```
 
 The ADaMIG and CT versions are always the user's choice, never assumed: a terminal
-session asks (offering what the spec declares), a pipeline must pass `--ig` / `--ct`.
+session asks (offering what the spec declares), and a pipeline must pass `--ig` / `--ct`.
 Exit code 1 when errors are found (`--fail-on warning|never`).
-
-## Use it from Claude (MCP)
-
-ADaM Preflight runs as a local MCP server, so an assistant can validate files on your
-machine without them leaving it:
-
-```sh
-pip install 'adam-preflight[mcp]'
-claude mcp add adam-preflight -- adam-preflight mcp         # Claude Code
-```
-
-Claude Desktop (`claude_desktop_config.json`):
-
-```json
-{"mcpServers": {"adam-preflight": {"command": "adam-preflight", "args": ["mcp"]}}}
-```
-
-Tools: `setup_status`, `validate` (spec, define.xml or dataset folder; the ADaMIG
-version is a required argument), `explain_rule`, `fetch_ct`.
 
 ## What is checked
 
@@ -58,7 +104,7 @@ The report (xlsx/json) has the findings with PMDA/FDA ratings, a coverage sheet
 listing every catalogue rule with what happened to it and how an ambiguous sentence
 was read, and the non-standard variables to review.
 
-## Inputs the user supplies
+## Why the rule files are not included
 
 CDISC distributes its rule workbooks and Define-XML packages to registered users, and
 PMDA publishes its rules on pmda.go.jp; none are bundled. Put them in one folder and
@@ -75,7 +121,8 @@ run `adam-preflight setup <folder>`. CT packages are fetched on demand
 
 ## Tests
 
-`pytest` runs without any downloaded files. Point `ADAM_PREFLIGHT_RULES`,
+From a clone: `python3 -m venv .venv && .venv/bin/pip install -e '.[test,mcp]' && .venv/bin/pytest`.
+The suite runs without any downloaded files. Point `ADAM_PREFLIGHT_RULES`,
 `ADAM_PREFLIGHT_DEFINE_PACKAGES` and `ADAM_PREFLIGHT_PILOT_DATA` at local copies to
 also run the catalogue, schema and CDISC-pilot tests.
 
@@ -87,3 +134,8 @@ ADaM Preflight is an independent project by Vajrra. It is not affiliated with or
 CDISC, PMDA or the FDA. It does not include CDISC's rule workbooks or standards documents:
 each user downloads those from CDISC under CDISC's own terms. Rule numbers and short rule
 conditions appear in the code and tests only to identify and test the checks.
+
+## Contributing
+
+Issues and pull requests are welcome. Run `pytest` before sending a change; please don't
+commit CDISC or PMDA rule workbooks or their compiled JSON.
